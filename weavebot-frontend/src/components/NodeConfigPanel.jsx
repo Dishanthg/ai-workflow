@@ -60,6 +60,9 @@ export default function NodeConfigPanel() {
               <option>Text</option><option>File</option>
             </select>
           </Field>
+          <Field label="Value (used at runtime)">
+            <textarea value={d.value || ""} onChange={(e) => update({ value: e.target.value })} />
+          </Field>
         </>
       )}
 

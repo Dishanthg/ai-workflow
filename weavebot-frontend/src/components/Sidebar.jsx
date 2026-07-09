@@ -67,7 +67,7 @@ export default function Sidebar() {
             draggable={!item.disabled}
             onDragStart={(e) => onDragStart(e, item)}
           >
-            <div className="wb-tile-icon" style={{ color: item.color }}>{item.icon}</div>
+            <div className="wb-tile-icon">{item.icon}</div>
             <div className="wb-tile-label">{item.label}</div>
           </div>
         ))}

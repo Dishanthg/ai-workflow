@@ -7,11 +7,18 @@ from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
 from bson import ObjectId
 from datetime import datetime
-from database import get_db
+from database import get_db, ensure_db
 from utils import hash_password, verify_password, create_access_token, create_refresh_token, decode_token
 
 router = APIRouter()
 oauth2 = OAuth2PasswordBearer(tokenUrl="/auth/login")
+
+
+async def require_db():
+    db = await ensure_db()
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    return db
 
 
 # ── Request schemas ──────────────────────────────────────────────────────────
@@ -48,9 +55,7 @@ async def save_refresh(db, user_id: str, token: str):
 @router.post("/register")
 async def register(body: RegisterBody):
     try:
-        db = get_db()
-        if db is None:
-            raise HTTPException(500, "Database not initialized")
+        db = await require_db()
 
         existing = await db.users.find_one({"email": body.email})
         if existing is not None:
@@ -83,7 +88,7 @@ async def register(body: RegisterBody):
 
 @router.post("/login")
 async def login(body: LoginBody):
-    db = get_db()
+    db = await require_db()
     user = await db.users.find_one({"email": body.email})
 
     if user is None or not verify_password(body.password, user["password"]):
@@ -102,7 +107,7 @@ async def login(body: LoginBody):
 
 @router.post("/refresh")
 async def refresh(body: RefreshBody):
-    db = get_db()
+    db = await require_db()
 
     try:
         payload = decode_token(body.refreshToken)
@@ -127,7 +132,7 @@ async def refresh(body: RefreshBody):
 
 @router.get("/me")
 async def me(token: str = Depends(oauth2)):
-    db = get_db()
+    db = await require_db()
     try:
         payload = decode_token(token)
         uid = payload["sub"]

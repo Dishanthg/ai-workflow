@@ -23,63 +23,63 @@ export default function Knowledge() {
 
   const create = async (e) => {
     e.preventDefault();
-    if (!name.trim()) {
-      alert("Please enter a database name");
-      return;
-    }
-    
+    if (!name.trim()) { alert("Please enter a database name"); return; }
     setSubmitting(true);
     try {
       const fd = new FormData();
       fd.append("name", name);
       Array.from(files).forEach((f) => fd.append("files", f));
-      const response = await api.post("/knowledge", fd, { headers: { "Content-Type": "multipart/form-data" } });
+      await api.post("/knowledge", fd, { headers: { "Content-Type": "multipart/form-data" } });
       setShowModal(false);
-      setName(""); 
-      setFiles([]);
+      setName(""); setFiles([]);
       load();
     } catch (err) {
       console.error("Knowledge base creation error:", err.response?.data || err.message);
       alert("Failed to create: " + (err.response?.data?.detail || err.message));
-    } finally {
-      setSubmitting(false);
-    }
+    } finally { setSubmitting(false); }
   };
 
   const remove = async (id) => {
     if (!confirm("Delete this database?")) return;
-    try {
-      await api.delete(`/knowledge/${id}`);
-      load();
-    } catch (err) {
-      console.error("Knowledge base deletion error:", err.response?.data || err.message);
+    try { await api.delete(`/knowledge/${id}`); load(); }
+    catch (err) {
+      console.error(err);
       alert("Failed to delete: " + (err.response?.data?.detail || err.message));
     }
+  };
+
+  const previewText = (k) => {
+    const chunks = k.chunks || [];
+    if (chunks.length) return chunks.slice(0, 3).map((c) => c.text).join("\n\n");
+    const docs = k.documents || [];
+    return docs.map((d) => `${d.filename}\n${(d.content || "").slice(0, 200)}`).join("\n\n") || "No content yet.";
   };
 
   return (
     <div className="page">
       <div className="page-header">
-        <h1>Knowledge Bases</h1>
+        <h1>Your Databases Are Ready 📚</h1>
         <button className="btn-primary" onClick={() => setShowModal(true)}>+ New Database</button>
       </div>
-      {loading ? <div>Loading...</div> : dbs.length === 0 ? (
-        <div className="card" style={{ textAlign: "center", padding: 48 }}>No knowledge bases yet.</div>
-      ) : (
-        <div className="grid">
+      {loading ? <div>Loading...</div> : (
+        <div className="kb-grid">
           {dbs.map((k) => {
             const id = k.id || k._id;
             return (
-              <div key={id} className="card">
-                <h3>{k.name}</h3>
-                <div className="meta">{k.document_count ?? k.documents?.length ?? 0} documents</div>
-                <p style={{ fontSize: 13, color: "#4b5563" }}>{k.preview || ""}</p>
-                <div className="card-actions">
-                  <button className="btn-danger" onClick={() => remove(id)}>Delete</button>
+              <div key={id} className="kb-card">
+                <div className="preview">{previewText(k)}</div>
+                <div className="footer">
+                  <span>{k.name}</span>
+                  <span className="count">{k.chunk_count ?? k.document_count ?? 0} chunks</span>
+                </div>
+                <div className="meta">
+                  <span>{k.document_count ?? 0} docs</span>
+                  <button onClick={() => remove(id)}>Delete</button>
                 </div>
               </div>
             );
           })}
+          <div className="kb-empty" onClick={() => setShowModal(true)}>+ New Database</div>
         </div>
       )}
 

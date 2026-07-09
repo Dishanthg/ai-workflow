@@ -8,8 +8,9 @@ from pydantic import BaseModel
 from bson import ObjectId
 from datetime import datetime
 from typing import Optional, List
-from database import get_db
+from database import get_db, ensure_db
 from utils import decode_token
+from engine import execute_pipeline
 import uuid
 
 router = APIRouter()
@@ -27,7 +28,9 @@ class CreateAutomationBody(BaseModel):
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 async def get_current_user(token: str = Depends(oauth2)):
-    db = get_db()
+    db = await ensure_db()
+    if db is None:
+        raise HTTPException(503, "Database unavailable")
     try:
         payload = decode_token(token)
         user_id = payload["sub"]
@@ -142,12 +145,19 @@ async def run_automation(automation_id: str, user_id: str = Depends(get_current_
     if pipeline is None:
         raise HTTPException(404, "Pipeline not found")
     
-    # Placeholder for actual pipeline execution logic
+    try:
+        execution = await execute_pipeline(
+            pipeline.get("nodes", []), pipeline.get("edges", [])
+        )
+    except Exception as e:
+        raise HTTPException(400, f"Automation execution failed: {str(e)}")
+    
     return {
         "status": "success",
-        "message": f"Automation '{automation['name']}' triggered successfully",
         "automation_id": str(obj_id),
-        "pipeline_name": pipeline.get("name", "Untitled Pipeline")
+        "pipeline_name": pipeline.get("name", "Untitled Pipeline"),
+        "output": execution.get("output"),
+        "node_outputs": execution.get("node_outputs"),
     }
 
 
@@ -176,7 +186,9 @@ async def webhook_trigger(webhook_id: str):
     """
     Public webhook endpoint for triggering automations
     """
-    db = get_db()
+    db = await ensure_db()
+    if db is None:
+        raise HTTPException(503, "Database unavailable")
     
     automation = await db.automations.find_one({"webhook_id": webhook_id})
     if automation is None:
@@ -195,9 +207,16 @@ async def webhook_trigger(webhook_id: str):
     if pipeline is None:
         raise HTTPException(404, "Pipeline not found")
     
-    # Placeholder for actual pipeline execution logic
+    try:
+        execution = await execute_pipeline(
+            pipeline.get("nodes", []), pipeline.get("edges", [])
+        )
+    except Exception as e:
+        raise HTTPException(400, f"Webhook execution failed: {str(e)}")
+    
     return {
         "status": "success",
-        "message": f"Pipeline '{pipeline['name']}' execution started via webhook",
-        "pipeline_id": str(pipeline_obj_id)
+        "automation_id": str(automation["_id"]),
+        "pipeline_id": str(pipeline_obj_id),
+        "output": execution.get("output"),
     }

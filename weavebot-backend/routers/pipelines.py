@@ -7,9 +7,10 @@ from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
 from bson import ObjectId
 from datetime import datetime
-from typing import List, Optional
-from database import get_db
+from typing import List, Optional, Dict, Any
+from database import get_db, ensure_db
 from utils import decode_token
+from engine import execute_pipeline
 
 router = APIRouter()
 oauth2 = OAuth2PasswordBearer(tokenUrl="/auth/login")
@@ -49,13 +50,15 @@ class UpdatePipelineBody(BaseModel):
     edges: Optional[List[Edge]] = None
 
 class RunPipelineBody(BaseModel):
-    pass
+    inputs: Optional[Dict[str, Any]] = None
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 async def get_current_user(token: str = Depends(oauth2)):
-    db = get_db()
+    db = await ensure_db()
+    if db is None:
+        raise HTTPException(503, "Database unavailable")
     try:
         payload = decode_token(token)
         user_id = payload["sub"]
@@ -185,9 +188,12 @@ async def run_pipeline(pipeline_id: str, body: RunPipelineBody, user_id: str = D
     if pipeline is None:
         raise HTTPException(404, "Pipeline not found")
     
-    # Placeholder for actual pipeline execution logic
-    return {
-        "status": "success",
-        "message": f"Pipeline '{pipeline['name']}' execution started",
-        "pipeline_id": str(obj_id)
-    }
+    nodes = pipeline.get("nodes", [])
+    edges = pipeline.get("edges", [])
+    
+    try:
+        result = await execute_pipeline(nodes, edges, inputs=body.inputs)
+    except Exception as e:
+        raise HTTPException(400, f"Pipeline execution failed: {str(e)}")
+    
+    return result

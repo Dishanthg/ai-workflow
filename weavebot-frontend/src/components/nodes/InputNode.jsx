@@ -1,9 +1,10 @@
 // src/components/nodes/InputNode.jsx
 import { NodeShell, Position } from "./_BaseNode.jsx";
+import NodeFields from "../NodeFields.jsx";
 
-export default function InputNode({ data, selected }) {
+export default function InputNode({ id, data, selected }) {
   return (
-    <NodeShell kind="input" title="Input" icon={null} selected={selected}
+    <NodeShell id={id} kind="input" title="Input" icon={null} selected={selected}
       handles={[{ type: "source", position: Position.Right, id: "output", label: "Input" }]}>
       <div style={{ fontSize: 11, color: "#64748b", marginBottom: 4 }}>Field Name:</div>
       <input
@@ -18,6 +19,7 @@ export default function InputNode({ data, selected }) {
           {data.type || "Text"}
         </span>
       </div>
+      {selected && <NodeFields node={{ id, type: "input", data }} />}
     </NodeShell>
   );
 }

@@ -8,6 +8,7 @@ import Dashboard from "./pages/Dashboard.jsx";
 import Canvas from "./pages/Canvas.jsx";
 import Knowledge from "./pages/Knowledge.jsx";
 import Automations from "./pages/Automations.jsx";
+import Templates from "./pages/Templates.jsx";
 
 function AppLayout() {
   const { user, logout } = useAuthStore();
@@ -19,6 +20,7 @@ function AppLayout() {
         <nav>
           <NavLink to="/app/dashboard" className={({ isActive }) => (isActive ? "active" : "")}>Pipelines</NavLink>
           <NavLink to="/app/knowledge" className={({ isActive }) => (isActive ? "active" : "")}>Knowledge</NavLink>
+          <NavLink to="/app/templates" className={({ isActive }) => (isActive ? "active" : "")}>Templates</NavLink>
           <NavLink to="/app/automations" className={({ isActive }) => (isActive ? "active" : "")}>Automations</NavLink>
         </nav>
         <div className="user">
@@ -56,6 +58,7 @@ export default function App() {
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="canvas/:id" element={<Canvas />} />
         <Route path="knowledge" element={<Knowledge />} />
+        <Route path="templates" element={<Templates />} />
         <Route path="automations" element={<Automations />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

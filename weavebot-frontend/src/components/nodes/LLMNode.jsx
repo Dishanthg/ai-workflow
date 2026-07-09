@@ -1,5 +1,6 @@
 // src/components/nodes/LLMNode.jsx
 import { NodeShell, Position } from "./_BaseNode.jsx";
+import NodeFields from "../NodeFields.jsx";
 
 const PROVIDER = {
   openai:    { label: "OpenAI",     icon: "✦",   color: "#10a37f" },
@@ -10,10 +11,11 @@ const PROVIDER = {
   aws:       { label: "AWS",        icon: "aws", color: "#ff9900" },
 };
 
-export default function LLMNode({ data, selected }) {
+export default function LLMNode({ id, data, selected }) {
   const p = PROVIDER[data.provider || "openai"];
   return (
     <NodeShell
+      id={id}
       kind="llm"
       title={p.label}
       icon={p.icon}
@@ -32,6 +34,7 @@ export default function LLMNode({ data, selected }) {
       <div style={{ background: "#f1f5f9", borderRadius: 6, padding: 6, minHeight: 22, fontSize: 11, color: "#94a3b8" }}>
         {data.user_prompt || "Enter here"}
       </div>
+      {selected && <NodeFields node={{ id, type: "llm", data }} />}
     </NodeShell>
   );
 }

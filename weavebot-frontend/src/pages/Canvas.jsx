@@ -1,6 +1,6 @@
 // src/pages/Canvas.jsx
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -14,11 +14,10 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { v4 as uuid } from "uuid";
 import api from "../api/axios.js";
 import { useCanvasStore } from "../store/canvasStore.js";
 import Sidebar from "../components/Sidebar.jsx";
-import NodeConfigPanel from "../components/NodeConfigPanel.jsx";
+import Onboarding from "../components/Onboarding.jsx";
 
 import InputNode from "../components/nodes/InputNode.jsx";
 import OutputNode from "../components/nodes/OutputNode.jsx";
@@ -45,19 +44,23 @@ const nodeTypes = {
 function CanvasInner() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const rf = useReactFlow();
   const {
     nodes, edges, setNodes, setEdges, setSelectedNodeId, selectedNodeId, addNode,
-    loadPipeline, savePipeline, reset,
+    loadPipeline, savePipeline, reset, pipelineName, setPipelineName,
   } = useCanvasStore();
 
   const [runResult, setRunResult] = useState(null);
   const [running, setRunning] = useState(false);
-  const [section, setSection] = useState("Pipelines");
+  const [inputModal, setInputModal] = useState(null);
+  const [inputValues, setInputValues] = useState({});
+  const [showTour, setShowTour] = useState(false);
 
   useEffect(() => {
     reset();
     if (id) loadPipeline(id).catch((e) => console.error(e));
+    if (!localStorage.getItem("wb_tour_done")) setShowTour(true);
   }, [id]);
 
   const onNodesChange = useCallback((c) => setNodes((nds) => applyNodeChanges(c, nds)), [setNodes]);
@@ -72,14 +75,15 @@ function CanvasInner() {
     if (!raw) return;
     const spec = JSON.parse(raw);
     const position = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    addNode({ id: uuid(), type: spec.type, position, data: { label: spec.label, ...(spec.data || {}) } });
+    const nodeId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    addNode({ id: nodeId, type: spec.type, position, data: { label: spec.label, ...(spec.data || {}) } });
   }, [rf, addNode]);
 
-  const handleRun = async () => {
+  const handleRun = async (inputs) => {
     setRunning(true);
     try {
       await savePipeline(id);
-      const { data } = await api.post(`/pipelines/${id}/run`, {});
+      const { data } = await api.post(`/pipelines/${id}/run`, { inputs });
       setRunResult(data);
     } catch (e) {
       console.error("Pipeline run error:", e.response?.data || e.message);
@@ -87,10 +91,13 @@ function CanvasInner() {
     } finally { setRunning(false); }
   };
 
-  const handleSectionChange = (val) => {
-    setSection(val);
-    if (val === "Knowledge") navigate("/app/knowledge");
-    else if (val === "Automations" || val === "Deployment") navigate("/app/automations");
+  const startRun = () => {
+    const inputNodes = nodes.filter((n) => n.type === "input");
+    if (inputNodes.length === 0) { handleRun({}); return; }
+    const prefill = {};
+    inputNodes.forEach((n) => { prefill[n.data?.fieldName || n.id] = n.data?.value || ""; });
+    setInputValues(prefill);
+    setInputModal(inputNodes);
   };
 
   const memoNodeTypes = useMemo(() => nodeTypes, []);
@@ -99,25 +106,14 @@ function CanvasInner() {
     <div className="wb-canvas-page">
       <div className="wb-top-purple">
         <div className="wb-top-row">
-          <div className="wb-section-select">
-            <select value={section} onChange={(e) => handleSectionChange(e.target.value)}>
-              <option>Pipelines</option>
-              <option>Knowledge</option>
-              <option>Deployment</option>
-              <option>Automations</option>
-            </select>
-          </div>
+          <div className="wb-title">Pipelines</div>
           <div className="wb-top-actions">
-            <button className="wb-icon-btn" title="Save" onClick={async () => { 
-              try {
-                await savePipeline(id);
-                alert("Pipeline saved successfully");
-              } catch (e) {
-                alert("Failed to save: " + (e.response?.data?.detail || e.message));
-              }
+            <button className="wb-icon-btn" title="Save" onClick={async () => {
+              try { await savePipeline(id); alert("Pipeline saved successfully"); }
+              catch (e) { alert("Failed to save: " + (e.response?.data?.detail || e.message)); }
             }}>🔖</button>
             <button className="wb-icon-btn" title="Back" onClick={() => navigate("/app/dashboard")}>⇱</button>
-            <button className="wb-templates-btn">Templates +</button>
+            <button className="wb-templates-btn" onClick={() => navigate("/app/templates")}>Templates +</button>
           </div>
         </div>
         <Sidebar />
@@ -135,34 +131,77 @@ function CanvasInner() {
           fitView
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#cbd5e1" />
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#dfe3ec" />
           <Controls position="bottom-left" showInteractive={false} />
-          <MiniMap position="bottom-right" pannable zoomable maskColor="rgba(99,102,241,0.05)" />
+          <MiniMap position="bottom-right" pannable zoomable maskColor="rgba(91,107,248,0.05)" />
         </ReactFlow>
 
-        <button className="wb-run-fab" onClick={handleRun} disabled={running}>
+        <button className="wb-run-fab" onClick={startRun} disabled={running}>
           {running ? "Running…" : "Run 🚀"}
         </button>
 
         <div className="wb-help-cluster">
-          <button title="Help">?<span>Help</span></button>
+          <button title="Tutorial" onClick={() => setShowTour(true)}>?<span>Tutorial</span></button>
           <button title="Reset" onClick={() => reset()}>↺<span>Reset</span></button>
         </div>
 
-        {selectedNodeId && <NodeConfigPanel />}
-      </div>
-
-      {runResult && (
-        <div className="modal-backdrop" onClick={() => setRunResult(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Run Output</h2>
-            <pre>{JSON.stringify(runResult, null, 2)}</pre>
-            <div className="actions">
-              <button className="btn-primary" onClick={() => setRunResult(null)}>Close</button>
+        {runResult && (
+          <div className="modal-backdrop" onClick={() => setRunResult(null)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()}>
+              <h2>Run Output</h2>
+              {runResult.error ? (
+                <pre style={{ color: "#b91c1c" }}>{String(runResult.error)}</pre>
+              ) : (
+                <div className="deploy-grid">
+                  <div className="deploy-col">
+                    <h3>Inputs</h3>
+                    <pre>{JSON.stringify(runResult.node_outputs || {}, null, 2)}</pre>
+                  </div>
+                  <div className="deploy-col">
+                    <h3>Output</h3>
+                    <pre>{typeof runResult.output === "string" ? runResult.output : JSON.stringify(runResult.output, null, 2)}</pre>
+                  </div>
+                  <div className="deploy-col">
+                    <h3>Automation</h3>
+                    <p style={{ fontSize: 13, color: "#475569" }}>Your workflow can be completely automated.</p>
+                    <button className="btn-primary" style={{ width: "100%" }} onClick={() => navigate(`/app/automations?pipeline=${id}`)}>Automate this ✨</button>
+                  </div>
+                </div>
+              )}
+              <div className="actions">
+                <button className="btn-primary" onClick={() => setRunResult(null)}>Close</button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {inputModal && (
+          <div className="modal-backdrop" onClick={() => setInputModal(null)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()}>
+              <h2>Provide Inputs</h2>
+              {inputModal.map((n) => {
+                const key = n.data?.fieldName || n.id;
+                return (
+                  <div key={n.id} style={{ marginBottom: 12 }}>
+                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>{n.data?.fieldName || n.id}</label>
+                    <input
+                      style={{ width: "100%", padding: 8, border: "1px solid #d1d5db", borderRadius: 6 }}
+                      value={inputValues[key] || ""}
+                      onChange={(e) => setInputValues((v) => ({ ...v, [key]: e.target.value }))}
+                    />
+                  </div>
+                );
+              })}
+              <div className="actions">
+                <button className="btn-secondary" onClick={() => setInputModal(null)}>Cancel</button>
+                <button className="btn-primary" onClick={() => { setInputModal(null); handleRun(inputValues); }} disabled={running}>Run</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {showTour && <Onboarding onClose={() => { setShowTour(false); localStorage.setItem("wb_tour_done", "1"); }} />}
     </div>
   );
 }

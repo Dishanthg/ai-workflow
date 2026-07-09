@@ -1,10 +1,22 @@
 // src/components/nodes/_BaseNode.jsx
 import { Handle, Position } from "@xyflow/react";
+import { useCanvasStore } from "../../store/canvasStore.js";
 
-export function NodeShell({ kind, title, icon, iconColor = "#6366f1", selected, children, handles = [], titleColor }) {
+export function NodeShell({ id, kind, title, icon, iconColor = "#6366f1", selected, children, handles = [], titleColor }) {
+  const removeNode = useCanvasStore((s) => s.removeNode);
+
   return (
     <div className={`wb-node ${kind} ${selected ? "selected" : ""}`}>
-      <button className="wb-close" onClick={(e) => e.stopPropagation()}>×</button>
+      <button
+        className="wb-close"
+        title="Delete node"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (id) removeNode(id);
+        }}
+      >
+        ×
+      </button>
       <div className="header" style={titleColor ? { color: titleColor } : undefined}>
         {icon && <span className="icon" style={{ background: iconColor }}>{icon}</span>}
         <span>{title}</span>
